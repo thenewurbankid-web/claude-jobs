@@ -7,9 +7,10 @@
 //   step       one of: a tab from a group, a whole group, another job, or a
 //              one-off url. So jobs compose groups, tabs and other jobs.
 
+import { resolvePlan, nextDue as nextDueFor } from './resolve.js';
+
 const KEY = 'claude-jobs/v3';
 const LEGACY_KEYS = ['claude-jobs/v2'];
-const MAX_DEPTH = 6;
 
 export const uid = (p = 'id') => `${p}_${Math.random().toString(36).slice(2, 9)}`;
 const nowISO = () => new Date().toISOString();
@@ -38,6 +39,8 @@ function seedState() {
       'Group the digest by surface, then give one combined "needs me today" list, most urgent first.',
     tags: ['daily'],
     steps: [{ id: uid('step'), kind: 'group', groupId: group.id, instruction: '', enabled: true }],
+    code: { viewModel: '', api: '', view: '' },
+    schedule: null,
     createdAt: nowISO(),
     updatedAt: nowISO(),
   };
@@ -53,6 +56,8 @@ function migrateV2(old) {
     goal: j.goal || '',
     context: j.context || '',
     tags: j.tags || [],
+    code: j.code || { viewModel: '', api: '', view: '' },
+    schedule: j.schedule || null,
     createdAt: j.createdAt || nowISO(),
     updatedAt: nowISO(),
     steps: (j.steps || []).map((s) => {
@@ -243,6 +248,10 @@ export class Store {
       name: name || 'Untitled job',
       goal, context, tags,
       steps: steps.map((s) => this.#normalizeStep(s)).filter(Boolean),
+      // Written by Claude in Chrome, executed by the cockpit. viewModel is the
+      // shape a run produces; api assembles it from step data; view renders it.
+      code: { viewModel: '', api: '', view: '' },
+      schedule: null,
       createdAt: nowISO(),
       updatedAt: nowISO(),
     };
@@ -334,93 +343,71 @@ export class Store {
      from, so the agent and the user can both see why a step is in the list.
      Cycles are reported, never followed. */
 
-  resolveJob(jobId, { depth = 0, ancestry = [], via = [], path = [] } = {}) {
+  resolveJob(jobId, opts = {}) {
+    return resolvePlan(this.state, jobId, opts);
+  }
+
+  /* ---------------- job code ----------------
+     Three parts, all authored by Claude in Chrome:
+       viewModel  JSON schema of what one run of this job produces
+       api        (steps, helpers) => data   assembles the view model
+       view       (data) => html             renders it, in a sandboxed frame
+     The cockpit runs api and view (same origin, its own page). It can never
+     run an extractor — that is another origin, so it goes to the extension
+     or to the agent. */
+
+  setJobCode(jobId, part, code) {
     const job = this.getJob(jobId);
-    const out = { plan: [], contexts: [], problems: [] };
-    if (!job) {
-      out.problems.push({ kind: 'missing-job', detail: String(jobId), via });
-      return out;
-    }
-    if (ancestry.includes(jobId)) {
-      out.problems.push({ kind: 'cycle', detail: `“${job.name}” includes itself through ${via.join(' → ') || 'a loop'}`, via });
-      return out;
-    }
-    if (depth > MAX_DEPTH) {
-      out.problems.push({ kind: 'too-deep', detail: `Stopped at ${MAX_DEPTH} levels of includes.`, via });
-      return out;
-    }
-    if (job.context) out.contexts.push({ job: job.name, context: job.context });
+    if (!job) return null;
+    if (!['viewModel', 'api', 'view'].includes(part)) throw new Error(`Unknown code part: ${part}`);
+    job.code = job.code || { viewModel: '', api: '', view: '' };
+    job.code[part] = code;
+    job.updatedAt = nowISO();
+    this.commit();
+    return job.code;
+  }
 
-    for (const step of job.steps) {
-      if (step.enabled === false) continue;
-      const here = path.concat(step.id);
-      const ref = here.join('/');
+  getJobCode(jobId) {
+    const job = this.getJob(jobId);
+    return job ? job.code || { viewModel: '', api: '', view: '' } : null;
+  }
 
-      if (step.kind === 'url') {
-        out.plan.push({
-          ref, label: step.label || step.url, url: step.url,
-          instruction: step.instruction || '',
-          extractor: step.extractor ? step.extractor.code : null,
-          via, originJobId: job.id, originStepId: step.id,
-        });
-        continue;
-      }
+  /* ---------------- scheduling ----------------
+     A schedule is {every, at, days, enabled, lastFiredAt}. The extension turns
+     it into a chrome.alarms alarm, which fires with no tab open. Without the
+     extension the cockpit can only check while it is open. */
 
-      if (step.kind === 'tab') {
-        const tab = this.getTab(step.groupId, step.tabId);
-        const group = this.getGroup(step.groupId);
-        if (!tab) {
-          out.problems.push({ kind: 'missing-tab', detail: `A step of “${job.name}” points at a tab that was deleted.`, ref, via });
-          continue;
-        }
-        out.plan.push({
-          ref, label: tab.label, url: tab.url,
-          instruction: step.instruction || tab.note || '',
-          extractor: tab.extractor ? tab.extractor.code : null,
-          via: group ? via.concat(group.name) : via,
-          groupId: step.groupId, tabId: tab.id,
-          originJobId: job.id, originStepId: step.id,
-        });
-        continue;
-      }
+  setSchedule(jobId, schedule) {
+    const job = this.getJob(jobId);
+    if (!job) return null;
+    job.schedule = schedule ? { every: 'daily', at: '08:00', days: [1, 2, 3, 4, 5], enabled: true, lastFiredAt: null, ...schedule } : null;
+    job.updatedAt = nowISO();
+    this.commit();
+    return job.schedule;
+  }
 
-      if (step.kind === 'group') {
-        const group = this.getGroup(step.groupId);
-        if (!group) {
-          out.problems.push({ kind: 'missing-group', detail: `A step of “${job.name}” points at a group that was deleted.`, ref, via });
-          continue;
-        }
-        if (!group.tabs.length) out.problems.push({ kind: 'empty-group', detail: `Group “${group.name}” has no tabs yet.`, ref, via });
-        for (const tab of group.tabs) {
-          out.plan.push({
-            ref: here.concat(tab.id).join('/'),
-            label: tab.label, url: tab.url,
-            instruction: step.instruction || tab.note || '',
-            extractor: tab.extractor ? tab.extractor.code : null,
-            via: via.concat(group.name),
-            groupId: group.id, tabId: tab.id,
-            originJobId: job.id, originStepId: step.id,
-          });
-        }
-        continue;
-      }
+  nextDue(job, from = new Date()) {
+    return nextDueFor(job, from);
+  }
 
-      if (step.kind === 'job') {
-        const child = this.getJob(step.jobId);
-        const sub = this.resolveJob(step.jobId, {
-          depth: depth + 1,
-          ancestry: ancestry.concat(jobId),
-          via: via.concat(child ? child.name : 'missing job'),
-          path: here,
-        });
-        out.plan.push(...sub.plan);
-        out.contexts.push(...sub.contexts);
-        out.problems.push(...sub.problems);
-      }
-    }
+  dueJobs(now = new Date()) {
+    return this.state.jobs
+      .filter((j) => j.schedule && j.schedule.enabled)
+      .map((j) => {
+        const last = j.schedule.lastFiredAt ? new Date(j.schedule.lastFiredAt) : null;
+        const next = this.nextDue(j, last && last > now ? last : now);
+        const overdue = last ? false : false;
+        return { job: j, next, overdue };
+      })
+      .filter((x) => x.next)
+      .sort((a, b) => a.next - b.next);
+  }
 
-    out.plan.forEach((p, i) => { p.order = i + 1; });
-    return out;
+  markFired(jobId) {
+    const job = this.getJob(jobId);
+    if (!job || !job.schedule) return;
+    job.schedule.lastFiredAt = nowISO();
+    this.commit();
   }
 
   /* ---------------- runs and memory ---------------- */
@@ -428,7 +415,7 @@ export class Store {
   startRun(jobId) {
     const job = this.getJob(jobId);
     if (!job) return null;
-    const run = { id: uid('run'), jobId, jobName: job.name, startedAt: nowISO(), finishedAt: null, entries: [], summary: '' };
+    const run = { id: uid('run'), jobId, jobName: job.name, startedAt: nowISO(), finishedAt: null, entries: [], summary: '', data: null, ranBy: 'manual' };
     this.state.runs.unshift(run);
     this.commit();
     return run;
@@ -447,11 +434,12 @@ export class Store {
     return entry;
   }
 
-  finishRun(runId, summary = '') {
+  finishRun(runId, summary = '', data = undefined) {
     const run = this.state.runs.find((r) => r.id === runId);
     if (!run) return null;
     run.finishedAt = nowISO();
     run.summary = summary;
+    if (data !== undefined) run.data = data;
     this.commit();
     return run;
   }

@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Claude Jobs runner",
+  "version": "0.1.0",
+  "description": "Runs your saved jobs on a schedule: reads your tabs, runs your extractor scripts in them, and notifies you when a run finishes.",
+  "permissions": [
+    "tabs",
+    "scripting",
+    "storage",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://thenewurbankid-web.github.io/claude-jobs/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "Open Claude Jobs",
+    "default_icon": {
+      "128": "icon128.png"
+    }
+  },
+  "options_page": "options.html",
+  "icons": {
+    "128": "icon128.png"
+  }
+}

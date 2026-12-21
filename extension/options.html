@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Claude Jobs runner</title>
+<style>
+ body{font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+      background:#0e1013;color:#e7e9ee;margin:0;padding:28px;max-width:640px}
+ h1{font-size:16px;margin:0 0 4px} p{color:#9aa2b1;margin:4px 0 18px}
+ label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:#9aa2b1;margin-bottom:6px}
+ input{width:100%;padding:8px 10px;border-radius:7px;border:1px solid #262b33;background:#1b1f26;color:#e7e9ee;font:inherit}
+ button{margin-top:12px;padding:8px 14px;border-radius:7px;border:1px solid #6ea8fe;background:#6ea8fe;color:#0b1220;font:inherit;font-weight:600;cursor:pointer}
+ .sched{margin-top:24px;border-top:1px solid #262b33;padding-top:16px}
+ .sched li{margin:6px 0;color:#9aa2b1;font-size:13px}
+ code{font-family:ui-monospace,Menlo,monospace;color:#6ea8fe;font-size:12px}
+</style>
+</head>
+<body>
+<h1>Claude Jobs runner</h1>
+<p>Runs your saved jobs on schedule, with no tab open and no Claude attached.</p>
+
+<label for="url">Dashboard address</label>
+<input id="url" type="url" placeholder="https://thenewurbankid-web.github.io/claude-jobs/" />
+<button id="save" type="button">Save</button>
+<p id="saved" aria-live="polite"></p>
+
+<div class="sched">
+  <h1>Scheduled</h1>
+  <ul id="alarms"><li>nothing scheduled yet</li></ul>
+</div>
+<script src="options.js"></script>
+</body>
+</html>
