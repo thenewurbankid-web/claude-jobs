@@ -59,14 +59,61 @@ function waitForComplete(tabId, timeout = 30000) {
   });
 }
 
-// The function injected into the target page. It is given the extractor's
-// source and runs it there; only JSON comes back.
-function injected(code) {
+// Running a saved extractor means running a string, and MV3's extension CSP
+// refuses eval in content scripts. chrome.userScripts is the API meant for
+// exactly this: user-authored code, in a world that permits it. It needs the
+// "Allow user scripts" toggle on the extension's details page.
+const wrap = (code) => `(function () {
   try {
-    const out = new Function(`"use strict"; ${code}`)();
+    const out = (function () { ${code} })();
     return { ok: true, value: JSON.parse(JSON.stringify(out === undefined ? null : out)) };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
+  }
+})()`;
+
+const userScriptsReady = async () => {
+  if (!chrome.userScripts) return false;
+  try {
+    // Throws if the user has not allowed user scripts for this extension.
+    await chrome.userScripts.getScripts();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function execInTab(tabId, code) {
+  if (await userScriptsReady()) {
+    const [res] = await chrome.userScripts.execute({
+      target: { tabId },
+      js: [{ code: wrap(code) }],
+      world: 'USER_SCRIPT',
+    });
+    if (res && res.error) throw new Error(String(res.error));
+    return res && res.result;
+  }
+  // Older Chrome, or user scripts not allowed yet: try the scripting API and
+  // say plainly what to turn on if its CSP refuses the string.
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      args: [code],
+      func: (src) => {
+        try {
+          const out = new Function(`"use strict"; ${src}`)();
+          return { ok: true, value: JSON.parse(JSON.stringify(out === undefined ? null : out)) };
+        } catch (e) {
+          return { ok: false, error: String((e && e.message) || e) };
+        }
+      },
+    });
+    return res && res.result;
+  } catch (e) {
+    throw new Error(
+      'Could not run the extractor. Open chrome://extensions, click Details on "Claude Jobs runner", and turn on "Allow user scripts". '
+      + `(${(e && e.message) || e})`
+    );
   }
 }
 
@@ -81,12 +128,7 @@ async function runExtractorInTab({ url, code }) {
     await waitForComplete(tab.id);
   }
   try {
-    const [res] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: injected,
-      args: [String(code)],
-    });
-    const out = res && res.result;
+    const out = await execInTab(tab.id, String(code));
     if (!out) throw new Error('the extractor returned nothing');
     if (!out.ok) throw new Error(out.error);
     return out.value;
@@ -147,7 +189,7 @@ async function notify({ title, message }) {
   try {
     await chrome.notifications.create(uid('n'), {
       type: 'basic',
-      iconUrl: 'icon128.png',
+      iconUrl: chrome.runtime.getURL('icon128.png'),
       title: title || 'Claude Jobs',
       message: message || '',
     });

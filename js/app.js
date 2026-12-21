@@ -361,6 +361,7 @@ function renderStats() {
 }
 
 function renderContract() {
+  $('contract-count').textContent = `${tools.length} tools`;
   const ul = $('contract-list');
   ul.replaceChildren();
   for (const t of tools) {

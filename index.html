@@ -135,11 +135,11 @@
   </section>
 </main>
 
-<section id="tool-contract" class="contract" aria-label="Tools this page offers an agent">
-  <h2>Tools this page offers an agent</h2>
+<details id="tool-contract" class="contract">
+  <summary><span id="contract-count">tools</span> this page offers an agent</summary>
   <p class="hint">Published as WebMCP tools where the browser supports it, and always callable from page script as <code>await window.claudeJobs.call('tool-name', { … })</code>.</p>
   <ul id="contract-list"></ul>
-</section>
+</details>
 
 <script type="module" src="js/app.js"></script>
 </body>
