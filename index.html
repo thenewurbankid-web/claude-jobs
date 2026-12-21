@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Claude Jobs — a job board your browser agent can read</title>
-<meta name="description" content="Save over-arching jobs made of steps across Mail, Teams, Jira and GitHub. The page publishes them to a browser AI agent as WebMCP tools and keeps the memory of every run." />
+<meta name="description" content="Compose jobs from tab groups and other jobs. Claude writes the extractor, the view model, the API and the view; the extension runs them on a schedule." />
 <link rel="stylesheet" href="css/app.css" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>&#9635;</text></svg>" />
 </head>
@@ -14,71 +14,115 @@
     <span class="mark" aria-hidden="true">▣</span>
     <div>
       <h1>Claude Jobs</h1>
-      <p class="sub">Over-arching jobs, read by your browser agent</p>
+      <p class="sub">Composable jobs, written and run as code</p>
     </div>
   </div>
   <div class="top-meta">
-    <span id="mcp-pill" class="pill pill-wait" title="Agent tool surface">checking agent surface…</span>
+    <span id="runner-pill" class="pill pill-wait">checking runner…</span>
+    <span id="mcp-pill" class="pill pill-wait">checking tools…</span>
     <span id="stats" class="stats"></span>
-    <button id="btn-export" class="ghost" type="button">Export</button>
-    <button id="btn-import" class="ghost" type="button">Import</button>
+    <button id="btn-export" class="ghost small" type="button">Export</button>
+    <button id="btn-import" class="ghost small" type="button">Import</button>
     <input id="file-import" type="file" accept="application/json" hidden />
   </div>
 </header>
 
 <main>
-  <!-- ---------- jobs ---------- -->
-  <section class="pane pane-jobs" aria-label="Jobs">
+  <!-- ---------- left: jobs, groups, add-step palette ---------- -->
+  <section class="pane pane-left" aria-label="Jobs and tab groups">
     <div class="pane-head">
       <h2>Jobs</h2>
-      <button id="btn-new-job" class="primary small" type="button">New job</button>
+      <button id="btn-new-job" class="primary small" type="button">New</button>
     </div>
     <ul id="job-list" class="job-list"></ul>
 
     <div class="pane-head">
-      <h2>Add a step</h2>
+      <h2>Add to this job</h2>
     </div>
-    <p class="hint">Click a surface to append it to the open job.</p>
-    <ul id="source-palette" class="palette"></ul>
+    <p class="hint">Steps come from your tab groups — nothing is fixed.</p>
+    <div id="palette" class="palette"></div>
+
+    <div class="pane-head">
+      <h2>Tab groups</h2>
+      <button id="btn-new-group" class="ghost small" type="button">New group</button>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <button id="btn-import-tabs" class="ghost small" type="button">Import open tabs</button>
+    </div>
+    <div id="groups"></div>
   </section>
 
-  <!-- ---------- the open job ---------- -->
+  <!-- ---------- centre: the open job ---------- -->
   <section class="pane pane-job" aria-label="Open job">
     <div id="job-empty" class="empty">No job selected.</div>
     <div id="job-editor" hidden>
-      <label class="field">
-        <span>Name</span>
-        <input id="job-name" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span>Goal — what this job is for</span>
-        <textarea id="job-goal" rows="2"></textarea>
-      </label>
-      <label class="field">
-        <span>Standing context — applies to every run, the agent reads this first</span>
-        <textarea id="job-context" rows="4"></textarea>
-      </label>
+      <nav class="tabs" role="tablist">
+        <button class="tab" data-tab="steps" role="tab" aria-selected="true" type="button">Steps</button>
+        <button class="tab" data-tab="code" role="tab" aria-selected="false" type="button">Code</button>
+        <button class="tab" data-tab="schedule" role="tab" aria-selected="false" type="button">Schedule</button>
+      </nav>
 
-      <div class="pane-head">
-        <h2>Steps</h2>
-        <span class="hint" id="step-count"></span>
+      <!-- steps -->
+      <div class="tabpane" data-pane="steps">
+        <label class="field"><span>Name</span><input id="job-name" type="text" autocomplete="off" /></label>
+        <label class="field"><span>Goal</span><textarea id="job-goal" rows="2"></textarea></label>
+        <label class="field"><span>Standing context — read before every run</span><textarea id="job-context" rows="3"></textarea></label>
+        <div class="pane-head"><h2>Steps</h2><span class="hint" id="step-count"></span></div>
+        <ol id="step-list" class="step-list"></ol>
+        <div id="problems"></div>
+        <div class="pane-head"><h2>Resolved plan</h2></div>
+        <ol id="plan-list" class="plan-list"></ol>
+        <div class="row actions">
+          <button id="btn-run" class="primary" type="button">Run now</button>
+          <button id="btn-open-tabs" class="ghost" type="button">Open tabs</button>
+          <button id="btn-copy-brief" class="ghost" type="button">Copy brief</button>
+          <button id="btn-delete-job" class="danger" type="button">Delete</button>
+        </div>
+        <p class="hint" id="run-hint"></p>
       </div>
-      <ol id="step-list" class="step-list"></ol>
 
-      <div class="row actions">
-        <button id="btn-open-tabs" class="primary" type="button">Open all tabs</button>
-        <button id="btn-start-run" class="primary" type="button">Start run</button>
-        <button id="btn-copy-brief" class="ghost" type="button">Copy brief</button>
-        <button id="btn-delete-job" class="danger" type="button">Delete job</button>
+      <!-- code -->
+      <div class="tabpane" data-pane="code" hidden>
+        <p class="hint">Claude in Chrome writes these. The dashboard runs them in a sandboxed frame; it never runs them on its own origin.</p>
+        <label class="field"><span>View model — JSON Schema of one run's output</span><textarea id="code-viewModel" class="code" rows="7" spellcheck="false"></textarea></label>
+        <label class="field"><span>API — (input) =&gt; data, where input is { steps, contexts, job }</span><textarea id="code-api" class="code" rows="9" spellcheck="false"></textarea></label>
+        <label class="field"><span>View — (data) =&gt; html string</span><textarea id="code-view" class="code" rows="9" spellcheck="false"></textarea></label>
+        <div class="row actions">
+          <button id="btn-save-code" class="primary" type="button">Save code</button>
+          <button id="btn-test-api" class="ghost" type="button">Test API on last run</button>
+        </div>
+        <pre id="code-out" class="brief" hidden></pre>
       </div>
-      <p class="hint" id="tabs-hint"></p>
+
+      <!-- schedule -->
+      <div class="tabpane" data-pane="schedule" hidden>
+        <p class="hint" id="sched-capability"></p>
+        <label class="field"><span>Repeat</span>
+          <select id="sched-every">
+            <option value="">Not scheduled</option>
+            <option value="daily">Every day</option>
+            <option value="weekdays">Weekdays</option>
+            <option value="weekly">Weekly</option>
+            <option value="interval">Every N minutes</option>
+          </select>
+        </label>
+        <label class="field" id="field-at"><span>At</span><input id="sched-at" type="time" value="08:00" /></label>
+        <label class="field" id="field-mins" hidden><span>Minutes</span><input id="sched-mins" type="number" min="5" value="60" /></label>
+        <div class="row actions">
+          <button id="btn-save-sched" class="primary" type="button">Save schedule</button>
+        </div>
+        <p class="hint" id="sched-next"></p>
+      </div>
     </div>
   </section>
 
-  <!-- ---------- brief + memory ---------- -->
-  <section class="pane pane-memory" aria-label="Brief and memory">
-    <div class="pane-head"><h2>Brief for the agent</h2></div>
-    <pre id="agent-brief" class="brief" data-claude-brief tabindex="0">—</pre>
+  <!-- ---------- right: view, memory, activity ---------- -->
+  <section class="pane pane-right" aria-label="View and memory">
+    <div class="pane-head">
+      <h2>View</h2>
+      <span class="hint" id="view-state"></span>
+    </div>
+    <div id="view-frame" class="viewbox"></div>
 
     <div class="pane-head">
       <h2>Memory</h2>
@@ -91,14 +135,9 @@
   </section>
 </main>
 
-<!-- A plain-text copy of the tool contract, so an agent that only reads the
-     page (no WebMCP support) still knows exactly what it can do here. -->
 <section id="tool-contract" class="contract" aria-label="Tools this page offers an agent">
   <h2>Tools this page offers an agent</h2>
-  <p class="hint">
-    Published as WebMCP tools where the browser supports it, and always callable from page script as
-    <code>await window.claudeJobs.call('tool-name', { … })</code>.
-  </p>
+  <p class="hint">Published as WebMCP tools where the browser supports it, and always callable from page script as <code>await window.claudeJobs.call('tool-name', { … })</code>.</p>
   <ul id="contract-list"></ul>
 </section>
 

@@ -236,3 +236,72 @@ textarea { resize: vertical; }
   .pane { overflow: visible; }
   body { height: auto; }
 }
+
+/* ---------- v3: tabs, groups, plan, code ---------- */
+main { grid-template-columns: 290px minmax(380px, 1fr) minmax(330px, 440px); }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.tab {
+  background: transparent; border: 0; border-bottom: 2px solid transparent;
+  border-radius: 0; color: var(--ink-dim); padding: 7px 12px; font-size: 13px;
+}
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tab:hover { color: var(--ink); border-color: transparent; border-bottom-color: var(--line); }
+
+.palette { display: flex; flex-direction: column; gap: 3px; }
+.pal-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; color: var(--ink-faint); text-transform: uppercase;
+  letter-spacing: .07em; margin: 8px 0 2px;
+}
+.pal-item {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  width: 100%; text-align: left; font-size: 13px; padding: 5px 9px;
+}
+.pal-item .u { color: var(--ink-faint); font-size: 11px; font-family: var(--mono); }
+
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 8px; }
+.group-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.group-head input { font-size: 13px; font-weight: 600; padding: 4px 7px; }
+.tabrow { display: flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 3px 0; color: var(--ink-dim); }
+.tabname { color: var(--ink); }
+.dot { font-size: 9px; }
+.dot-ok { color: var(--ok); }
+.dot-bad { color: var(--danger); }
+.addtab input { font-size: 12px; padding: 4px 8px; margin-top: 4px; }
+
+.kind {
+  font-family: var(--mono); font-size: 10px; text-transform: uppercase;
+  letter-spacing: .06em; padding: 2px 6px; border-radius: 4px;
+  background: var(--panel-2); color: var(--ink-faint); border: 1px solid var(--line);
+}
+.kind-group { color: var(--accent); }
+.kind-job { color: #c4b5fd; }
+.step-label { font-size: 13px; }
+.step textarea { font-size: 12.5px; margin-top: 6px; }
+
+.plan-list { list-style: none; margin: 0; padding: 0; }
+.planrow {
+  display: flex; align-items: baseline; gap: 8px; padding: 5px 0;
+  border-bottom: 1px solid var(--line); font-size: 12.5px;
+}
+.via { color: var(--ink-faint); font-size: 11px; }
+.tag {
+  font-size: 10px; padding: 1px 6px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--ink-faint); white-space: nowrap;
+}
+.tag-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+.problem {
+  font-size: 12px; color: var(--danger); margin: 6px 0 0;
+  border-left: 2px solid var(--danger); padding-left: 8px; border-radius: 0;
+}
+
+textarea.code {
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+  tab-size: 2; white-space: pre;
+}
+.viewbox {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); min-height: 80px; overflow: hidden;
+}
+.viewbox .hint { padding: 14px; margin: 0; }

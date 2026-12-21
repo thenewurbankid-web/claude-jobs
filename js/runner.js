@@ -64,6 +64,23 @@ export async function runJob(store, jobId, { via = 'manual', onProgress = () => 
   return { ok: true, runId: run.id, data, collected, needsAgent, problems, plan };
 }
 
+/**
+ * Run a job's api over the entries a run has collected so far and return the
+ * view model. Used after extractors run, and again after the agent records
+ * findings by hand — otherwise a run assembled before the agent worked would
+ * keep showing the empty shape.
+ */
+export async function assembleRun(store, jobId, runId) {
+  const job = store.getJob(jobId);
+  const run = store.runsFor(jobId).find((x) => x.id === runId);
+  if (!job || !run) return null;
+  const api = (job.code && job.code.api) || '';
+  const steps = run.entries.map((e) => ({ ref: e.ref, label: e.source, data: e.data }));
+  if (!api.trim()) return { job: job.name, at: run.startedAt, steps };
+  const res = await runSandboxed(api, { steps, contexts: store.resolveJob(jobId).contexts, job: { name: job.name, goal: job.goal } });
+  return res.ok ? res.value : { error: res.error, steps };
+}
+
 function summarise(value) {
   if (value == null) return '(nothing)';
   if (Array.isArray(value)) return `${value.length} item${value.length === 1 ? '' : 's'}`;
