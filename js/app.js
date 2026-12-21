@@ -55,6 +55,11 @@ function briefText(job) {
     '  2. for each step: open its url, read it, then',
     '     record-step-result { "run_id", "step_id", "source", "finding" }',
     '  3. finish-job { "run_id", "summary" }  → stores the digest as memory',
+    '',
+    'CALLING THESE',
+    '  Native WebMCP tools where the browser has it. Everywhere else, same tools',
+    '  from page script — no WebMCP needed:',
+    `    await window.claudeJobs.call('start-job', { job: '${job.name}' })`,
   ];
   return lines.join('\n');
 }
@@ -337,11 +342,15 @@ async function boot() {
 
   const status = await publishTools(tools);
   const pill = $('mcp-pill');
-  pill.textContent = status.native ? `WebMCP live · ${status.surface}` : `page bridge · window.claudeJobs`;
-  pill.className = `pill ${status.native ? 'pill-ok' : 'pill-off'}`;
-  pill.title = status.error
-    ? `${status.error} — ${status.tools.length} tools are still callable as window.claudeJobs.call(name, args).`
-    : `${status.tools.length} tools published: ${status.tools.join(', ')}`;
+  // Both states are working states: WebMCP only changes how the agent finds
+  // the tools, never whether they work.
+  pill.textContent = `${status.tools.length} tools ready · ${status.native ? status.surface : 'page bridge'}`;
+  pill.className = 'pill pill-ok';
+  pill.title = status.native
+    ? `Registered natively on ${status.surface}: ${status.tools.join(', ')}`
+    : `No WebMCP surface in this browser, which is fine — every tool is callable as `
+      + `window.claudeJobs.call(name, args): ${status.tools.join(', ')}`
+      + (status.error ? `\n(${status.error})` : '');
 }
 
 boot();
